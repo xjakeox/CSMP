@@ -11,13 +11,14 @@ namespace CookingSimMP
     {
         public const string PluginGuid = "cookingsimmp";
         public const string PluginName = "CookingSimMP";
-        public const string PluginVersion = "0.12.4";
+        public const string PluginVersion = "0.13.5";
 
         private ConfigEntry<string> _hostAddress;
         private ConfigEntry<int> _port;
         private ConfigEntry<TransportKind> _connection;
         private ConfigEntry<string> _hostSteamId;
         private ConfigEntry<bool> _moreOrders;
+        private ConfigEntry<bool> _gameStyleButtons;
         private NetSession _session;
         private PlayerSync _playerSync;
         private ItemSync _itemSync;
@@ -41,6 +42,8 @@ namespace CookingSimMP
         private KeepRunning _keepRunning;
         private ConnectWindows _connectWindows;
         private SteamInvites _steamInvites;
+        private CsmpMenu _csmpMenu;
+        private DecorationSync _decorationSync;
         private int _marker;
 
         private void Awake()
@@ -58,6 +61,8 @@ namespace CookingSimMP
                 "Direct IP only: UDP port the host listens on and the joiner connects to. Steam connections don't use it.");
             _moreOrders = Config.Bind("Gameplay", "MoreOrdersWithMorePlayers", true,
                 "Host only: with a second player, the kitchen takes 1.5x the orders at once (another 0.5x per extra player). Also a button in the host's pause menu.");
+            _gameStyleButtons = Config.Bind("Interface", "GameStyleMenuButtons", true,
+                "v0.13: the CSMP button on the main menu and pause menu copies the look of the game's own menu buttons. Turn this off to draw plain buttons instead (if the copied button looks wrong).");
 
             _session = new NetSession(Logger);
             _session.MessageReceived += OnMarker;
@@ -83,14 +88,18 @@ namespace CookingSimMP
             _keepRunning = new KeepRunning(_session, Logger);
             _connectWindows = new ConnectWindows(_session, _hostAddress, _port, _connection, _hostSteamId);
             _steamInvites = new SteamInvites(_session, Logger, _connection, _hostSteamId);
+            _csmpMenu = new CsmpMenu(_session, Logger, _gameStyleButtons);
+            _decorationSync = new DecorationSync(_session, Logger);
             Logger.LogInfo($"{PluginName} {PluginVersion} loaded (process {NetSession.ProcessId}). " +
-                           $"F10 = host through Steam or Direct IP (from inside a kitchen), F11 = join from the main menu (Steam ID or address), F12 = disconnect, F9 (client) = cooking sync test, F8 = log marker.");
+                           $"CSMP button at the top of the main menu (Host, Join) and the pause menu (host this kitchen; a client presses Esc). " +
+                           $"Shortcuts: F10 = host through Steam or Direct IP (from inside a kitchen), F11 = join from the main menu (Steam ID or address), F12 = disconnect, F9 (client) = cooking sync test, F8 = log marker.");
         }
 
         private void Update()
         {
             // F10 and F11 open the host and join windows.
             _connectWindows.Tick();
+            Run("Menu", _csmpMenu.Tick, Time.unscaledDeltaTime);
             if (Input.GetKeyDown(KeyCode.F12))
                 _session.Stop();
             // F8 writes a numbered marker into both players' logs, so test steps are easy to find.
@@ -125,6 +134,7 @@ namespace CookingSimMP
             Run("Stands", _standSync.Tick, dt);
             Run("Clock", _clockSync.Tick, dt);
             Run("Career", _careerSync.Tick, dt);
+            Run("Decorations", _decorationSync.Tick, dt);
         }
 
         // v0.11: one sync failing mustn't stop the rest for the frame, and the error has to reach LogOutput.log
@@ -187,6 +197,7 @@ namespace CookingSimMP
             _orderSync?.OnGUI();
             _careerSync?.OnGUI();
             _connectWindows?.OnGUI();
+            _csmpMenu?.OnGUI();
         }
 
         private void OnApplicationQuit() => _session?.Stop();

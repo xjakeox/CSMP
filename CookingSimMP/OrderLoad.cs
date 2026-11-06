@@ -16,14 +16,13 @@ namespace CookingSimMP
     // multiplier (RecipesManager.TryDrawRecipe), so orders also arrive 1.5x as often.
     //
     // Host only (the client draws no orders), not in sandbox (orders there are picked by hand), and only while a
-    // client is connected. The host can turn it off from its pause menu; the setting is saved in the config file.
+    // client is connected. The host can turn it off from its pause menu (CSMP > More orders); the setting is saved in the config file.
     internal sealed partial class OrderSync
     {
         private const float ExtraPerClient = 0.5f;
 
         private readonly ConfigEntry<bool> _moreOrders;
         private static float _loadDivisor = 1f;   // Above 1 only during the host's RecipesManager.Update.
-        private GUIStyle _toggleStyle;
 
         private void PatchMoreOrders()
         {
@@ -74,28 +73,30 @@ namespace CookingSimMP
 
         internal static float ScaleLoad(float load) => _loadDivisor > 1f ? load / _loadDivisor : load;
 
-        // Host pause menu, under RESYNC: turns the extra orders on or off.
+        // v0.13.1: the host's CSMP menu in the pause menu has the on/off button (it was an IMGUI button under RESYNC).
+        internal bool ShowMoreOrdersButton => _moreOrders != null && _session.IsHost && _session.IsRunning;
+
+        internal string MoreOrdersButtonLabel
+        {
+            get
+            {
+                int players = 1 + _session.PeerCount;
+                return _moreOrders.Value
+                    ? $"More orders: ON ({1f + ExtraPerClient * Math.Max(1, players - 1):0.#}x)"
+                    : "More orders: OFF";
+            }
+        }
+
+        internal void ToggleMoreOrders()
+        {
+            _moreOrders.Value = !_moreOrders.Value;
+            _log.LogInfo($"[Orders] Host turned the extra orders for more players {(_moreOrders.Value ? "on" : "off")}.");
+            PauseSync.Instance?.Notify(_moreOrders.Value ? "More orders with more players: on" : "More orders with more players: off");
+        }
+
+        // Nothing to draw any more; kept so Plugin's OnGUI list stays the same.
         public void OnGUI()
         {
-            if (_moreOrders == null || !_session.IsHost || !_session.IsRunning || !WorldSync.HostPauseMenuOpen())
-                return;
-            if (_toggleStyle == null)
-            {
-                _toggleStyle = new GUIStyle(GUI.skin.button) { fontSize = 16, fontStyle = FontStyle.Bold, wordWrap = true };
-                _toggleStyle.normal.textColor = Color.white;
-                _toggleStyle.hover.textColor = new Color(1f, 0.85f, 0.4f);
-            }
-            int players = 1 + _session.PeerCount;
-            string label = _moreOrders.Value
-                ? $"More orders: ON ({1f + ExtraPerClient * Math.Max(1, players - 1):0.#}x with {Math.Max(2, players)} players)"
-                : "More orders: OFF (single-player amount)";
-            var rect = new Rect(Screen.width - 380f, 80f, 360f, 44f);
-            if (GUI.Button(rect, label, _toggleStyle))
-            {
-                _moreOrders.Value = !_moreOrders.Value;
-                _log.LogInfo($"[Orders] Host turned the extra orders for more players {(_moreOrders.Value ? "on" : "off")}.");
-                PauseSync.Instance?.Notify(_moreOrders.Value ? "More orders with more players: on" : "More orders with more players: off");
-            }
         }
     }
 

@@ -25,8 +25,8 @@ namespace CookingSimMP
     //
     // While a client plays the host's world, it never saves (its own quicksave would be replaced by the host's world).
     //
-    // RESYNC (v0.10): a button in the top right corner of the host's pause menu sends the world again to every
-    // client, which reloads it in place, the same way it follows the host into another kitchen.
+    // RESYNC (v0.10): a button in the host's pause menu (CSMP > Resync players since v0.13.1) sends the world again
+    // to every client, which reloads it in place, the same way it follows the host into another kitchen.
     internal sealed class WorldSync
     {
         private const int ChunkSize = 32 * 1024;
@@ -81,9 +81,6 @@ namespace CookingSimMP
 
         private bool _resyncing;          // Host: the world being sent is a RESYNC, not a join.
         private bool _toldWaitForDay;     // Host: already said that a joining player waits for the next day.
-
-        private GUIStyle _style;
-        private GUIStyle _resyncStyle;
 
         public WorldSync(NetSession session, ManualLogSource log)
         {
@@ -344,7 +341,9 @@ namespace CookingSimMP
             }
             try
             {
-                GUIKitchen.Me?.pauseMenu?.BackToGame();
+                // v0.13: DecorationSync also resyncs, from outside the pause menu; only close it if it's open.
+                if (HostPauseMenuOpen())
+                    GUIKitchen.Me?.pauseMenu?.BackToGame();
             }
             catch (Exception e)
             {
@@ -357,6 +356,16 @@ namespace CookingSimMP
             writer.Put(true);   // A resync, not another kitchen.
             _session.SendToAll(DeliveryMethod.ReliableOrdered);
             _log.LogInfo($"[World] RESYNC: sending the world again to {string.Join(", ", _names.Values)}.");
+        }
+
+        // Host, v0.13: a resync started by CSMP itself (the host changed the kitchen's event on the computer).
+        // Returns false if it can't run now: nobody is connected, or someone is still joining (try again later).
+        internal bool ResyncNow()
+        {
+            if (!_session.IsHost || !_session.IsConnected || _names.Count == 0 || !HostInKitchen || _joining.Count > 0)
+                return false;
+            Resync();
+            return true;
         }
 
         // Host, v0.11: the end of day is over and the next day has started; every client reloads the world, which
@@ -674,25 +683,13 @@ namespace CookingSimMP
 
         // ---------- Overlay ----------
 
-        // Host, pause menu open, someone connected: RESYNC in the top right corner.
-        private void DrawResyncButton()
-        {
-            if (!_session.IsHost || !_session.IsConnected || _names.Count == 0 || _joining.Count > 0 || !HostPauseMenuOpen())
-                return;
-            if (_resyncStyle == null)
-            {
-                _resyncStyle = new GUIStyle(GUI.skin.button) { fontSize = 22, fontStyle = FontStyle.Bold };
-                _resyncStyle.normal.textColor = Color.white;
-                _resyncStyle.hover.textColor = new Color(1f, 0.85f, 0.4f);
-            }
-            var rect = new Rect(Screen.width - 200f, 20f, 180f, 50f);
-            if (GUI.Button(rect, "RESYNC", _resyncStyle))
-                Resync();
-        }
+        // Host: RESYNC is in the CSMP menu in the pause menu (v0.13.1; it was an IMGUI button in the top right corner).
+        internal bool CanResync => _session.IsHost && _session.IsConnected && _names.Count > 0 && _joining.Count == 0;
+
+        internal void ResyncFromMenu() => Resync();
 
         public void OnGUI()
         {
-            DrawResyncButton();
             string text = null;
             if (_session.IsHost && _joining.Count > 0 && _resyncing)
                 text = $"Resyncing {string.Join(", ", _joining.Values)}\n\nYour game is paused until they've reloaded your world.";
@@ -702,14 +699,7 @@ namespace CookingSimMP
                 text = $"Downloading the host's world... {100L * _received / Math.Max(1, _incoming.Length)}%";
             if (text == null)
                 return;
-            if (_style == null)
-            {
-                _style = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontSize = 24, wordWrap = true };
-                _style.normal.textColor = Color.white;
-            }
-            var rect = new Rect(Screen.width / 2f - 300f, Screen.height / 2f - 70f, 600f, 140f);
-            GUI.Box(rect, GUIContent.none, _style);
-            GUI.Box(rect, text, _style);
+            CsmpSkin.CenteredPanel(text);
         }
     }
 

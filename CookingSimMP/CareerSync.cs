@@ -52,7 +52,6 @@ namespace CookingSimMP
         private bool _freeCursorInMenu;
         private float _menuCursorFor;
         private const float MenuCursorTime = 10f;   // Covers the loading screen too.
-        private GUIStyle _style;
 
         private static AccessTools.FieldRef<MultiplePerDayPerk, int> UsageField()
         {
@@ -398,14 +397,7 @@ namespace CookingSimMP
         {
             if (!_waitingForDay || !_session.IsConnected)
                 return;
-            if (_style == null)
-            {
-                _style = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontSize = 24, wordWrap = true };
-                _style.normal.textColor = Color.white;
-            }
-            var rect = new Rect(Screen.width / 2f - 300f, Screen.height / 2f - 70f, 600f, 140f);
-            GUI.Box(rect, GUIContent.none, _style);
-            GUI.Box(rect, "The host is wrapping up the day\n\nYou'll load into the next day when they're done.", _style);
+            CsmpSkin.CenteredPanel("The host is wrapping up the day\n\nYou'll load into the next day when they're done.");
         }
 
         // ---------- Harmony ----------

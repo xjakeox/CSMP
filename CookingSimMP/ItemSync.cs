@@ -135,6 +135,7 @@ namespace CookingSimMP
             PatchPick();
             PatchLifecycle();
             PatchEggs();
+            PatchCauldron();
             _session.AllPeersLeft += Reset;
             _session.PeerLeft += OnPeerLeft;
             _session.Stopped += Reset;
@@ -184,6 +185,7 @@ namespace CookingSimMP
 
             UpdateLocalTracks(deltaTime);
             TickLifecycle(deltaTime);
+            TickLate(deltaTime);
             SendPendingSeats(deltaTime);
         }
 
@@ -399,6 +401,9 @@ namespace CookingSimMP
                 {
                     missedByType.TryGetValue(typeName, out int missed);
                     missedByType[typeName] = missed + 1;
+                    // v0.13.3: an event item (the Halloween cauldron) may still be loading here; keep looking for it.
+                    if (typeName != nameof(FracturedDummyMovable))
+                        AddLatePending(netId, typeName, assetId, globalId, position);
                     continue;
                 }
 
@@ -414,7 +419,7 @@ namespace CookingSimMP
                 if (pair.Key == nameof(FracturedDummyMovable))
                     _log.LogInfo($"  {pair.Value} broken piece(s) on the host aren't in the save; rebuilding them here next.");
                 else
-                    _log.LogWarning($"  Couldn't match {pair.Value} host item(s) of type {pair.Key}.");
+                    _log.LogWarning($"  Couldn't match {pair.Value} host item(s) of type {pair.Key} yet; still looking for event items for two minutes.");
             }
         }
 
@@ -427,6 +432,7 @@ namespace CookingSimMP
             _registryScene = null;
             _unknownInHand = null;
             ResetLifecycle();
+            ResetLate();
         }
 
         // Food bought onto a container: when to send where it settled in it (it's created just above and drops in).
@@ -590,7 +596,7 @@ namespace CookingSimMP
         {
             if (!IsAlive(movable))
                 return;
-            if (!_netIdOf.TryGetValue(movable, out int netId))
+            if (!_netIdOf.TryGetValue(movable, out int netId) && !(!unregister && TryClaimLate(movable, -1, out netId)))
             {
                 // A just-bought item gets its ID a moment later, so only warn if it still has none next frame.
                 if (!unregister && _registryScene != null)
@@ -1025,7 +1031,7 @@ namespace CookingSimMP
         }
 
         // Give a newly created item an ID and tell the other copy to create a free copy of it.
-        private void AnnounceNewItem(IMovable movable)
+        private void AnnounceNewItem(IMovable movable, string verb = "Bought")
         {
             if (!IsAlive(movable) || _netIdOf.ContainsKey(movable))
                 return;
@@ -1033,7 +1039,7 @@ namespace CookingSimMP
                 return;
             if (!TryGetSpawnKind(movable, out SpawnKind kind))
             {
-                _log.LogWarning($"Bought a {movable.GetType().Name}, which can't be copied to the other player yet.");
+                _log.LogWarning($"{verb} a {movable.GetType().Name}, which can't be copied to the other player yet.");
                 return;
             }
 
@@ -1065,7 +1071,7 @@ namespace CookingSimMP
                 writer.Put(-1);
             }
             _session.SendToAll(DeliveryMethod.ReliableOrdered);
-            _log.LogInfo($"Bought {Describe(netId, movable)}; sent it to the other player.");
+            _log.LogInfo($"{verb} {Describe(netId, movable)}; sent it to the other player.");
 
             // The pick-up may have happened before this item had an ID, so start the hold here.
             if (Player.Me != null && ReferenceEquals(Player.Me.ActiveMovable, movable))
@@ -1243,6 +1249,12 @@ namespace CookingSimMP
                 case MessageType.ItemRespawn:
                     OnItemRespawn(reader);
                     break;
+                case MessageType.ItemLate:
+                    OnItemLate(reader);
+                    break;
+                case MessageType.CauldronInsert:
+                    OnCauldronInsert(reader);
+                    break;
                 default:
                     // Every other known message type belongs to one of the other syncs.
                     if (System.Enum.IsDefined(typeof(MessageType), type))
@@ -1296,6 +1308,8 @@ namespace CookingSimMP
             _netIdOf[copy] = netId;
             if (kind == SpawnKind.ProductPart)
                 FadeIfEggShell(assetId, copy);
+            if (kind == SpawnKind.Dummy)
+                HideSpawnerDisplay(assetId, position);
             // The container is in the other player's hands here: carry the new item with it.
             if (holder != null && _remoteHeld.TryGetValue(holderId, out RemoteHeldItem carried) && carried.Main != null)
             {
@@ -1422,7 +1436,8 @@ namespace CookingSimMP
 
         private void OnRemoteHoldStart(int netId, int peerId)
         {
-            if (!_byNetId.TryGetValue(netId, out IMovable m) || !IsAlive(m))
+            if ((!_byNetId.TryGetValue(netId, out IMovable m) || !IsAlive(m))
+                && !(TryClaimLate(null, netId, out _) && _byNetId.TryGetValue(netId, out m)))
             {
                 _log.LogWarning($"Other player picked up item {netId}, which this copy couldn't match.");
                 RequestMissing(netId);

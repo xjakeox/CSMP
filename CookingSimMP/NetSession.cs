@@ -68,6 +68,9 @@ namespace CookingSimMP
         Bankrupt = 56,         // Host -> client: the restaurant went bankrupt; run the game's bankruptcy here too.
         PlayerRelay = 57,      // Host -> client: another client's position, passed on with who it is (v0.12.2).
         PlayerInfo = 58,       // Host -> client: another client joined (name, colour slot) or left (v0.12.2).
+        DecorationState = 59,  // Host -> client: the decoration installed in each slot (walls, floor, ceiling, beams, event) (v0.13).
+        ItemLate = 60,         // Host -> client: an item that turned up after the item table (the Halloween cauldron), with its new ID (v0.13.3).
+        CauldronInsert = 61,   // Host -> client: "My cauldron swallowed this item"; the client's cauldron swallows its copy (v0.13.3).
     }
 
 

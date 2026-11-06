@@ -13,6 +13,9 @@ CSMP is a [BepInEx 5](https://github.com/BepInEx/BepInEx) plugin. Players connec
 - **Shared cooking.** Cooking doneness, cutting, pan and pot contents, seasoning, pouring, eggs, spills and cleaning (sponge and mop) all match across players.
 - **Shared orders and money.** The host runs the customer orders, and all players serve the same list. Everyone shares one wallet, and the kitchen takes more orders at once with more players (the host can switch this off).
 - **Shared time.** The host controls pausing, the kitchen timers and the day clock. Career end-of-day, once-per-day perks and bankruptcy follow the host.
+- **Shared decorations.** When the host changes the walls, floor, ceiling or beams on the kitchen computer, every client sees the change straight away. Changing the event (the **Events** tab, for example Halloween or None) reloads the host's world for everyone, so the event's items match too. Only the host can decorate.
+- **Halloween cauldron.** Anyone can carry the witch's cauldron, and everyone sees it move. Whatever a player drops into it goes in on every screen, and the items it throws out are the same items, landing in the same places, for everyone (the host's cauldron decides what comes out).
+- **CSMP button.** Host and join from a **CSMP** button at the top of the main menu and the pause menu. No keys needed (F10 and F11 still work).
 - **Resync.** The host can reload the world for everyone from the pause menu if a client drifts out of sync.
 
 Everything is host-authoritative: the host's game is the source of truth, and clients copy it.
@@ -51,16 +54,16 @@ If the line is missing, BepInEx did not load the mod. Check that `winhttp.dll` i
 
 ## Connecting with friends
 
-The F10 and F11 windows have two tabs. The one you pick is remembered.
+The host and join windows (from the **CSMP** button, or F10 and F11) have two tabs. The one you pick is remembered.
 
 ### Steam (default, v0.12+)
 
 Players connect through Steam's own network, so there is nothing to install or set up: no VPN, no port forwarding, and the host's IP address is never shared. The friend joins with the host's **Steam ID**, a 17-digit number starting with `7656`.
 
-1. The host loads a kitchen, presses **F10**, stays on the **Steam** tab, clicks **Copy Steam ID** and sends it to the friend (Steam chat, Discord, ...). Then they click **Host**.
-2. The friend presses **F11** in the main menu, stays on the **Steam** tab, clicks **Paste** (or presses Ctrl+V) and clicks **Connect**. A `steamcommunity.com/profiles/...` link works too.
+1. The host loads a kitchen, presses **Esc**, clicks **CSMP** at the top of the pause menu and then **Host this kitchen** (or presses **F10**). They stay on the **Steam** tab, click **Copy Steam ID** and send it to the friend (Steam chat, Discord, ...). Then they click **Host**.
+2. The friend clicks **CSMP**, then **Join**, at the top of the main menu (or presses **F11**). They stay on the **Steam** tab, click **Paste** (or press Ctrl+V) and click **Connect**. A `steamcommunity.com/profiles/...` link works too.
 
-**Steam friends can skip the ID.** While you host through Steam, friends see **Join Game** on you in their Steam friends list. It works even when their game is closed: Steam starts it, and it joins once the main menu is up. You can also click **Host and invite** in the F10 window, or press **F10** again while hosting, to send invites from the Steam overlay. A friend who is in a kitchen when they click Join Game or an invite joins once they are back in the main menu.
+**Steam friends can skip the ID.** While you host through Steam, friends see **Join Game** on you in their Steam friends list. It works even when their game is closed: Steam starts it, and it joins once the main menu is up. You can also click **Host and invite** in the host window, or **CSMP** > **Invite friends** in the pause menu while hosting (or press **F10** again), to send invites from the Steam overlay. A friend who is in a kitchen when they click Join Game or an invite joins once they are back in the main menu.
 
 Both players need Steam running and online, and the game started from Steam. Invites need the Steam overlay turned on. The first connection can take a few seconds while Steam finds a route.
 
@@ -78,17 +81,20 @@ The first time the host clicks **Host** on this tab, Windows may ask to allow Co
 
 **Host**
 
-1. Load a save or start a game, so you are standing in a kitchen. Hosting only works from inside a kitchen.
-2. Press **F10**. On the **Steam** tab, click **Copy Steam ID** and send it to the friend. Click **Host**.
+1. Load a save or start a game, so you are standing in a kitchen. Hosting only works from inside a kitchen. (**CSMP** > **Host** on the main menu reminds you of this, with a **Load game** button.)
+2. Press **Esc**, click **CSMP** at the top of the pause menu, then **Host this kitchen** (or press **F10**). The game resumes and the host window opens. On the **Steam** tab, click **Copy Steam ID** and send it to the friend. Click **Host**.
 3. With **Direct IP** instead, send the friend one of the listed addresses.
+4. While hosting, **CSMP** in the pause menu has **Invite friends** (Steam), **Resync players** (while someone is connected), **More orders** on/off, and **Stop hosting**.
 
 **Join**
 
-1. Friends / connecting clients stay in the main menu and press **F11**.
+1. Friends / connecting clients stay in the main menu and click **CSMP**, then **Join**, at the top of the screen (or press **F11**).
 2. On the **Steam** tab, paste the host's Steam ID and click **Connect** (or press Enter). On **Direct IP**, type the host's address instead (`address:port` if the host changed the port).
 3. You see "Downloading the host's world..." and then load into the host's kitchen. The host's game is paused until you are in. The Steam ID or address is remembered for next time.
 
 ### Keybinds
+
+The CSMP button does all of this; the keys are shortcuts.
 
 | Key | Action |
 |---|---|
@@ -98,8 +104,9 @@ The first time the host clicks **Host** on this tab, Windows may ask to allow Co
 
 ### While you play
 
-- Only the host can open the pause menu. If a client presses **Esc**, both screens show a "XX is asking to pause" notice.
-- The host's pause menu has a **RESYNC** button (while someone is connected) that reloads the world for every client, and a button under it to turn "more orders with more players" on or off.
+- Only the host can open the pause menu. When a client presses **Esc**, the mouse is freed and a **CSMP** button shows at the top of the screen, with **Request pause** (every screen shows a "XX is asking to pause" notice), **Disconnect** and **Back to game**.
+- Only the host can decorate the kitchen on the computer. A client's Buy and Install buttons say "Only the host can change the kitchen".
+- The host's **CSMP** menu in the pause menu has **Resync players** (while someone is connected), which reloads the world for every client, and **More orders** to turn "more orders with more players" on or off.
 - Client players cannot save while playing the host's world. Saving comes back once they load one of their own saves.
 - Career progress is saved on the host.
 - Achievements are shared across hosts and clients.
@@ -115,13 +122,14 @@ The config file is created on first run at `BepInEx\config\cookingsimmp.cfg`.
 | `HostAddress` | `127.0.0.1` | Direct IP only. The address the F11 window starts with. It saves whatever you joined last. |
 | `Port` | `9050` | Direct IP only. The UDP port the host listens on and joiners connect to. |
 | `MoreOrdersWithMorePlayers` | `true` | Host only. With more players the kitchen takes more orders at once. |
+| `GameStyleMenuButtons` | `true` | The CSMP button copies the look of the game's menu buttons. Set it to `false` to draw plain buttons instead, if the copied button looks wrong. |
 
 ## Troubleshooting
 
 - **No CSMP line in the main menu:** BepInEx is not loading. See the install section above.
 - **"Different CSMP versions":** one PC has an old DLL. Install the same build on both.
 - **Join refused for DLC:** the friend does not own the DLC the host's kitchen needs. Load a different save.
-- **Can't connect through Steam:** make sure the host is in a kitchen and clicked Host on the Steam tab, that you pasted the host's Steam ID (not your own), and that Steam is online on both PCs. Both need the same version of CSMP (0.12 or newer.)
+- **Can't connect through Steam:** make sure the host is in a kitchen and clicked Host on the Steam tab, that you pasted the host's Steam ID (not your own), and that Steam is online on both PCs. Both need the same version of CSMP (0.12 or newer).
 - **"Steam isn't running" or "Steam is offline":** start the game from Steam and go online in Steam, or use Direct IP.
 - **Can't connect with Direct IP ("Nobody answered"):** make sure the host is in a kitchen and has clicked Host, that the address is right, that the VPN shows connected on both PCs, and that the firewall allows UDP 9050.
 - **Logs:** `BepInEx\LogOutput.log` on each PC. A working connection shows `Received from peer 0: "hello from ..."`. Through Steam, the log also says whether the connection is direct or goes through Steam's relay.

@@ -13,7 +13,8 @@ namespace CookingSimMP
     // every client's clock stops too, behind a "paused by host" overlay, until the host's clock runs again.
     //
     // Clients can't open the pause menu while connected (its Save, Load and Restart buttons would break the
-    // session). Pressing Esc instead asks the host to pause, which shows a short banner on every screen.
+    // session). v0.13: pressing Esc instead frees the mouse and shows the CSMP button (CsmpMenu), with Request pause
+    // (asks the host to pause, which shows a short banner on every screen) and Disconnect.
     // Esc still closes other windows (recipe book, slicing window), since those use the game's own cancel key.
     internal sealed class PauseSync
     {
@@ -181,7 +182,7 @@ namespace CookingSimMP
             _unpauseBlocked = false;
         }
 
-        // Called from the TryOpenPauseMenu patch when the client presses the pause key.
+        // The CSMP menu's Request pause (v0.13); before v0.13 the pause key itself did this.
         internal void OnClientPauseKey()
         {
             if (_frozen || _requestCooldown > 0f)
@@ -261,35 +262,25 @@ namespace CookingSimMP
 
         public void OnGUI()
         {
-            if (_overlayStyle == null)
-            {
-                _overlayStyle = new GUIStyle(GUI.skin.box)
-                {
-                    alignment = TextAnchor.MiddleCenter,
-                    fontSize = 28,
-                    wordWrap = true,
-                };
-                _overlayStyle.normal.textColor = Color.white;
-                _bannerStyle = new GUIStyle(_overlayStyle) { fontSize = 20 };
-            }
+            // v0.13.1: Cooking Simulator style (CsmpSkin).
+            CsmpSkin.Ensure();
+            _overlayStyle = CsmpSkin.Overlay;
+            _bannerStyle = CsmpSkin.Banner;
 
             if (_frozen)
             {
                 string text = _hostReason == Reason.Menu
                     ? "Game paused by host\n\nIt will resume when the host resumes."
                     : "The host's game is paused\n\nIt will resume when the host is back.";
-                var rect = new Rect(Screen.width / 2f - 300f, Screen.height / 2f - 90f, 600f, 180f);
-                // Drawing the box twice makes IMGUI's translucent box dark enough to read over the kitchen.
-                GUI.Box(rect, GUIContent.none, _overlayStyle);
-                GUI.Box(rect, text, _overlayStyle);
+                CsmpSkin.CenteredPanel(text);
             }
 
             if (_bannerTimer > 0f && !string.IsNullOrEmpty(_banner))
             {
                 // Long messages (a refused join) wrap onto more lines.
-                float height = Mathf.Max(50f, _bannerStyle.CalcHeight(new GUIContent(_banner), 520f) + 16f);
-                var rect = new Rect(Screen.width / 2f - 260f, 40f, 520f, height);
-                GUI.Box(rect, GUIContent.none, _bannerStyle);
+                float height = Mathf.Max(54f, _bannerStyle.CalcHeight(new GUIContent(_banner), 560f) + 8f);
+                // Below the CSMP button, which sits at the top centre while a menu is open.
+                var rect = new Rect(Screen.width / 2f - 280f, Screen.height * 0.14f, 560f, height);
                 GUI.Box(rect, _banner, _bannerStyle);
             }
         }
@@ -298,7 +289,8 @@ namespace CookingSimMP
     // Harmony entry points. Each forwards to PauseSync and never lets an exception reach the game.
     internal static class PausePatches
     {
-        // Clients never open the pause menu; the pause key sends a request to the host instead.
+        // Clients never open the pause menu; the pause key opens the CSMP menu instead (v0.13), where Request pause
+        // sends a request to the host.
         // Same conditions as the original, so Esc in photo mode or with another window open behaves as before.
         public static bool TryOpenPauseMenuPrefix()
         {
@@ -309,7 +301,12 @@ namespace CookingSimMP
                 if (Game.Input.Menu.GetButtonDown() && !Singleton<PhotoModeEffects>.Me.PhotoModeEnabled &&
                     !GUIGenericWindow.AnyWindowActive && !Singleton<ContextStrategyController>.Me.IsUseContextControll &&
                     !CameraLocking.LockedOrLocking)
-                    PauseSync.Instance.OnClientPauseKey();
+                {
+                    if (CsmpMenu.Instance != null)
+                        CsmpMenu.Instance.ToggleClientMenu();
+                    else
+                        PauseSync.Instance.OnClientPauseKey();
+                }
             }
             catch (Exception e)
             {

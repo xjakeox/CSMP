@@ -5,12 +5,12 @@ using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using BepInEx.Configuration;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace CookingSimMP
 {
     // F10 opens a "start hosting?" window; F11 opens a window to enter the host. Both free the mouse and block the
-    // game's clicks while open.
+    // game's clicks while open. v0.13: the CSMP buttons on the main menu and the pause menu open them too
+    // (CsmpMenu); the keys stay as shortcuts.
     //
     // v0.12: both windows have two tabs. Steam (the default) hosts through Steam: the host's window shows their Steam
     // ID with a Copy button, and the friend pastes it. Direct IP is the old way: the host's addresses and port, and the
@@ -22,7 +22,7 @@ namespace CookingSimMP
     {
         private enum Window { None, Host, Join, Error }
 
-        private const float Width = 520f;
+        private const float Width = 580f;
 
         private readonly NetSession _session;
         private readonly ConfigEntry<string> _hostAddress;
@@ -42,19 +42,20 @@ namespace CookingSimMP
         private ulong _ownSteamId;
         private float _copiedAt = -10f;        // When "Copy Steam ID" was last clicked, for the "Copied" label.
 
-        // Game input state saved while a window is open.
-        private bool _savedLocked;
-        private bool _savedCursorLocked;
-        private bool _savedCursorVisible;
-        private string _savedScene;           // Scene the input state above belongs to.
+        // Frees the mouse and blocks the game's clicks while a window is open.
+        private readonly InputLock _input = new InputLock();
 
         private GUIStyle _windowStyle;
         private GUIStyle _labelStyle;
         private GUIStyle _fieldStyle;
         private GUIStyle _buttonStyle;
         private GUIStyle _idStyle;
+        private GUIStyle _titleStyle;
+        private GUIStyle _tabStyle;
 
         internal static bool AnyOpen;
+
+        internal static ConnectWindows Instance { get; private set; }
 
         public ConnectWindows(NetSession session, ConfigEntry<string> hostAddress, ConfigEntry<int> port,
             ConfigEntry<TransportKind> connection, ConfigEntry<string> hostSteamId)
@@ -65,6 +66,7 @@ namespace CookingSimMP
             _connection = connection;
             _hostSteamId = hostSteamId;
             _session.ConnectProblem += ShowError;
+            Instance = this;
         }
 
         // A connection problem goes on screen; it replaces the host or join window if one is open.
@@ -76,7 +78,7 @@ namespace CookingSimMP
             if (_open == Window.None)
             {
                 AnyOpen = true;
-                BlockGameInput();
+                _input.Hold();
             }
             _open = Window.Error;
         }
@@ -92,8 +94,20 @@ namespace CookingSimMP
                 return;
             }
             // The game re-locks the cursor on its own (focus changes, windows closing); keep it free.
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
+            InputLock.FreeCursor();
+        }
+
+        // v0.13: the CSMP buttons on the main menu and pause menu open the same windows as F10 and F11.
+        public void OpenHost()
+        {
+            if (_open == Window.None)
+                Open(Window.Host);
+        }
+
+        public void OpenJoin()
+        {
+            if (_open == Window.None)
+                Open(Window.Join);
         }
 
         private void Open(Window window)
@@ -121,7 +135,7 @@ namespace CookingSimMP
             else
                 ResetJoinText();
             AnyOpen = true;
-            BlockGameInput();
+            _input.Hold();
         }
 
         private bool Steam => _connection.Value == TransportKind.Steam;
@@ -153,64 +167,8 @@ namespace CookingSimMP
         {
             _open = Window.None;
             AnyOpen = false;
-            RestoreGameInput();
+            _input.Release();
         }
-
-        // ---------- Game input ----------
-
-        private void BlockGameInput()
-        {
-            _savedCursorLocked = Cursor.lockState == CursorLockMode.Locked;
-            _savedCursorVisible = Cursor.visible;
-            _savedScene = SceneManager.GetActiveScene().name;
-            try
-            {
-                KitchenInputService input = KitchenInput();
-                if (input != null)
-                {
-                    _savedLocked = input.IsLocked;
-                    input.IsLocked = true;
-                    input.SetCursor(locked: false, visible: true);
-                }
-            }
-            catch (Exception)
-            {
-                // No kitchen loaded (main menu); the cursor is already free there.
-            }
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-        }
-
-        private void RestoreGameInput()
-        {
-            // v0.11.4: the window outlived its scene (the host left, so this copy went back to the main menu while
-            // "Lost connection" was open). The saved kitchen state would lock the cursor in the menu, and the old
-            // kitchen's input service may still answer, so leave the cursor free and the new scene's input alone.
-            if (SceneManager.GetActiveScene().name != _savedScene)
-            {
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
-                return;
-            }
-            try
-            {
-                KitchenInputService input = KitchenInput();
-                if (input != null)
-                {
-                    input.IsLocked = _savedLocked;
-                    input.SetCursor(_savedCursorLocked, _savedCursorVisible);
-                    return;
-                }
-            }
-            catch (Exception)
-            {
-                // Fall through and restore the cursor directly.
-            }
-            Cursor.lockState = _savedCursorLocked ? CursorLockMode.Locked : CursorLockMode.None;
-            Cursor.visible = _savedCursorVisible;
-        }
-
-        private static KitchenInputService KitchenInput() => Game.KitchenServices?.KitchenInput as KitchenInputService;
 
         // ---------- Actions ----------
 
@@ -260,8 +218,8 @@ namespace CookingSimMP
             if (match.Success && ulong.TryParse(match.Value, out steamId))
                 return true;
             error = trimmed.IndexOf("steamcommunity.com/id/", StringComparison.OrdinalIgnoreCase) >= 0
-                ? "That profile link uses a custom name. Ask the host for the 17-digit Steam ID shown in their F10 window."
-                : "Paste the host's Steam ID: the 17-digit number starting with 7656 shown in their F10 window.";
+                ? "That profile link uses a custom name. Ask the host for the 17-digit Steam ID shown in their Host window."
+                : "Paste the host's Steam ID: the 17-digit number starting with 7656 shown in their Host window.";
             return false;
         }
 
@@ -355,14 +313,10 @@ namespace CookingSimMP
                 }
             }
 
-            float height = _open == Window.Host ? (Steam ? 330f : 250f + 26f * Math.Max(1, _addresses.Count))
-                : _open == Window.Error ? 130f + _labelStyle.CalcHeight(new GUIContent(_errorText ?? ""), Width - 40f)
-                : 320f;
+            float height = Mathf.Min(MeasureHeight(Width - 48f), Screen.height - 40f);
             var rect = new Rect(Screen.width / 2f - Width / 2f, Screen.height / 2f - height / 2f, Width, height);
-            // Drawn twice so IMGUI's translucent box is dark enough to read over the kitchen.
             GUI.Box(rect, GUIContent.none, _windowStyle);
-            GUI.Box(rect, GUIContent.none, _windowStyle);
-            GUILayout.BeginArea(new Rect(rect.x + 20f, rect.y + 16f, rect.width - 40f, rect.height - 32f));
+            GUILayout.BeginArea(new Rect(rect.x + 24f, rect.y + 18f, rect.width - 48f, rect.height - 36f));
             if (_open == Window.Host)
                 DrawHost();
             else if (_open == Window.Error)
@@ -372,22 +326,90 @@ namespace CookingSimMP
             GUILayout.EndArea();
         }
 
+        // ---------- Texts (shared by drawing and measuring) ----------
+
+        private const string LoadFirstText = "Hosting shares the kitchen you're playing. Load a save (or start a new game). Once you're in your kitchen, press Esc and click CSMP at the top of the pause menu, then Host this kitchen. F10 works too.";
+        private const string SteamHostText = "Friends join through Steam with your Steam ID. No VPN or port forwarding needed.";
+        private const string SteamSendText = "Send it to them, or use Host and invite. Steam friends can also click Join Game on you in their friends list.";
+        private string DirectHostText => $"Others can join your game with one of these addresses and port {_port.Value}:";
+        private string DirectInternetText => $"Over the internet, use your public IP. That needs UDP port {_port.Value} forwarded on your router.";
+        private string JoinPromptText => Steam
+            ? _steamProblem ?? "You'll load into the host's kitchen. Paste the host's Steam ID (shown in their Host window):"
+            : $"You'll load into the host's kitchen. Host's IP address (add :port if it isn't {_port.Value}):";
+
+        // v0.13.1: the window is as tall as what it shows (the game's font wraps more than IMGUI's, and v0.13.1's
+        // fixed heights cut off the Direct IP host window's buttons).
+        private float MeasureHeight(float innerWidth)
+        {
+            const float gap = 8f;                         // GUILayout's spacing around each element.
+            float rowHeight = CsmpSkin.Button.fixedHeight + gap;
+            float Text(string text, GUIStyle style) => style.CalcHeight(new GUIContent(text ?? ""), innerWidth) + gap;
+
+            float h = 0f;
+            string title = _open == Window.Error ? _errorTitle ?? "Connection problem"
+                : _open == Window.Join ? "Join a game"
+                : WorldSync.HostInKitchen ? "Start hosting?" : "Load a save first";
+            h += Text(title, _titleStyle);
+            if (_open == Window.Error)
+                h += Text(_errorText, _labelStyle);
+            else if (_open == Window.Join)
+            {
+                h += rowHeight + 6f;                      // Tabs and the space under them.
+                h += Text(JoinPromptText, _labelStyle);
+                h += Math.Max(CsmpSkin.Field.fixedHeight, CsmpSkin.Button.fixedHeight) + gap;
+                if (!string.IsNullOrEmpty(_error))
+                    h += Text(_error, _labelStyle);
+            }
+            else if (!WorldSync.HostInKitchen)
+                h += Text(LoadFirstText, _labelStyle);
+            else
+            {
+                h += rowHeight + 6f;
+                if (Steam && _steamProblem != null)
+                    h += Text(_steamProblem, _labelStyle);
+                else if (Steam)
+                {
+                    h += Text(SteamHostText, _labelStyle);
+                    h += Math.Max(rowHeight, Text("0", _idStyle));
+                    h += Text(SteamSendText, _labelStyle);
+                }
+                else
+                {
+                    h += Text(DirectHostText, _labelStyle);
+                    if (_addresses.Count == 0)
+                        h += Text("   (no network adapters found)", _labelStyle);
+                    foreach (string address in _addresses)
+                        h += Text("   " + address, _labelStyle);
+                    h += Text(DirectInternetText, _labelStyle);
+                }
+            }
+            h += 12f + rowHeight;                         // Space above the button row, and the row.
+            return h + 36f + 12f;                         // The window's top and bottom margins, plus a little room.
+        }
+
         private void DrawHost()
         {
             // Joining players load the host's world, so hosting starts from inside a kitchen.
             if (!WorldSync.HostInKitchen)
             {
-                GUILayout.Label("Load a kitchen first", _labelStyle);
-                GUILayout.Label("Hosting shares the kitchen you're playing. Load a save or start a game, then press F10 again.", _labelStyle);
+                GUILayout.Label("Load a save first", _titleStyle);
+                GUILayout.Label(LoadFirstText, _labelStyle);
                 GUILayout.FlexibleSpace();
                 GUILayout.BeginHorizontal();
                 GUILayout.FlexibleSpace();
-                if (GUILayout.Button("OK", _buttonStyle, GUILayout.Width(120f)))
+                // v0.13: from the main menu, open the game's own Load Game screen.
+                if (CsmpMenu.CanOpenLoadGame && GUILayout.Button("Load game", _buttonStyle, GUILayout.Width(170f)))
+                {
+                    Close();
+                    CsmpMenu.OpenLoadGame();
+                    return;
+                }
+                if (GUILayout.Button("OK", _buttonStyle, GUILayout.Width(130f)))
                     Close();
                 GUILayout.EndHorizontal();
                 return;
             }
-            GUILayout.Label("Start hosting?", _labelStyle);
+            GUILayout.Label("Start hosting?", _titleStyle);
             DrawTabs();
             bool canHost = true;
             if (Steam)
@@ -399,73 +421,70 @@ namespace CookingSimMP
                 }
                 else
                 {
-                    GUILayout.Label("Friends join through Steam with your Steam ID. No VPN or port forwarding needed.", _labelStyle);
+                    GUILayout.Label(SteamHostText, _labelStyle);
                     GUILayout.BeginHorizontal();
                     GUILayout.Label("   " + _ownSteamId, _idStyle);
-                    if (GUILayout.Button(Time.realtimeSinceStartup - _copiedAt < 2f ? "Copied" : "Copy Steam ID", _buttonStyle, GUILayout.Width(170f)))
+                    if (GUILayout.Button(Time.realtimeSinceStartup - _copiedAt < 2f ? "Copied" : "Copy Steam ID", _buttonStyle, GUILayout.Width(200f)))
                     {
                         GUIUtility.systemCopyBuffer = _ownSteamId.ToString();
                         _copiedAt = Time.realtimeSinceStartup;
                     }
                     GUILayout.EndHorizontal();
-                    GUILayout.Label("Send it to them, or use Host and invite. Steam friends can also click Join Game on you in their friends list.", _labelStyle);
+                    GUILayout.Label(SteamSendText, _labelStyle);
                 }
             }
             else
             {
-                GUILayout.Label($"Others can join your game with one of these addresses and port {_port.Value}:", _labelStyle);
+                GUILayout.Label(DirectHostText, _labelStyle);
                 if (_addresses.Count == 0)
                     GUILayout.Label("   (no network adapters found)", _labelStyle);
                 foreach (string address in _addresses)
                     GUILayout.Label("   " + address, _labelStyle);
-                GUILayout.Label($"Over the internet, use your public IP. That needs UDP port {_port.Value} forwarded on your router.", _labelStyle);
+                GUILayout.Label(DirectInternetText, _labelStyle);
             }
             GUILayout.FlexibleSpace();
             GUILayout.BeginHorizontal();
             GUILayout.FlexibleSpace();
             GUI.enabled = canHost;
-            if (Steam && GUILayout.Button("Host and invite", _buttonStyle, GUILayout.Width(180f)))
+            if (Steam && GUILayout.Button("Host and invite", _buttonStyle, GUILayout.Width(210f)))
                 StartHosting(invite: true);
-            if (GUILayout.Button("Host", _buttonStyle, GUILayout.Width(120f)))
+            if (GUILayout.Button("Host", _buttonStyle, GUILayout.Width(130f)))
                 StartHosting();
             GUI.enabled = true;
-            if (GUILayout.Button("Cancel", _buttonStyle, GUILayout.Width(120f)))
+            if (GUILayout.Button("Cancel", _buttonStyle, GUILayout.Width(130f)))
                 Close();
             GUILayout.EndHorizontal();
         }
 
         private void DrawError()
         {
-            GUILayout.Label(_errorTitle ?? "Connection problem", _labelStyle);
+            GUILayout.Label(_errorTitle ?? "Connection problem", _titleStyle);
             GUILayout.Label(_errorText ?? "", _labelStyle);
             GUILayout.FlexibleSpace();
             GUILayout.BeginHorizontal();
             GUILayout.FlexibleSpace();
             // Joining happens from the main menu, so Try again only shows there (and when it isn't hosting).
             if (_errorCanRetry && !_session.IsRunning && !GameManager.DuringGame
-                && GUILayout.Button("Try again", _buttonStyle, GUILayout.Width(120f)))
+                && GUILayout.Button("Try again", _buttonStyle, GUILayout.Width(150f)))
             {
                 _open = Window.Join;
                 RefreshSteam();
                 ResetJoinText();
             }
-            if (GUILayout.Button("OK", _buttonStyle, GUILayout.Width(120f)))
+            if (GUILayout.Button("OK", _buttonStyle, GUILayout.Width(130f)))
                 Close();
             GUILayout.EndHorizontal();
         }
 
         private void DrawJoin()
         {
-            GUILayout.Label("Join a game", _labelStyle);
+            GUILayout.Label("Join a game", _titleStyle);
             DrawTabs();
-            if (Steam)
-                GUILayout.Label(_steamProblem ?? "You'll load into the host's kitchen. Paste the host's Steam ID (shown in their F10 window):", _labelStyle);
-            else
-                GUILayout.Label($"You'll load into the host's kitchen. Host's IP address (add :port if it isn't {_port.Value}):", _labelStyle);
+            GUILayout.Label(JoinPromptText, _labelStyle);
             GUILayout.BeginHorizontal();
             GUI.SetNextControlName("csmp_join_ip");
             _joinText = GUILayout.TextField(_joinText, 128, _fieldStyle);
-            if (Steam && GUILayout.Button("Paste", _buttonStyle, GUILayout.Width(90f)))
+            if (Steam && GUILayout.Button("Paste", _buttonStyle, GUILayout.Width(110f)))
             {
                 _joinText = (GUIUtility.systemCopyBuffer ?? "").Trim();
                 _error = null;
@@ -481,9 +500,9 @@ namespace CookingSimMP
             GUILayout.FlexibleSpace();
             GUILayout.BeginHorizontal();
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Connect", _buttonStyle, GUILayout.Width(120f)))
+            if (GUILayout.Button("Connect", _buttonStyle, GUILayout.Width(140f)))
                 TryJoin();
-            if (GUILayout.Button("Cancel", _buttonStyle, GUILayout.Width(120f)))
+            if (GUILayout.Button("Cancel", _buttonStyle, GUILayout.Width(130f)))
                 Close();
             GUILayout.EndHorizontal();
         }
@@ -492,9 +511,9 @@ namespace CookingSimMP
         private void DrawTabs()
         {
             GUILayout.BeginHorizontal();
-            if (GUILayout.Toggle(Steam, "Steam", _buttonStyle, GUILayout.Width(150f)) && !Steam)
+            if (GUILayout.Toggle(Steam, "Steam", _tabStyle, GUILayout.Width(160f)) && !Steam)
                 SwitchTo(TransportKind.Steam);
-            if (GUILayout.Toggle(!Steam, "Direct IP", _buttonStyle, GUILayout.Width(150f)) && Steam)
+            if (GUILayout.Toggle(!Steam, "Direct IP", _tabStyle, GUILayout.Width(160f)) && Steam)
                 SwitchTo(TransportKind.Direct);
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
@@ -503,14 +522,15 @@ namespace CookingSimMP
 
         private void InitStyles()
         {
-            if (_windowStyle != null)
-                return;
-            _windowStyle = new GUIStyle(GUI.skin.box);
-            _labelStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, wordWrap = true };
-            _labelStyle.normal.textColor = Color.white;
-            _fieldStyle = new GUIStyle(GUI.skin.textField) { fontSize = 20 };
-            _buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = 18, fixedHeight = 36f };
-            _idStyle = new GUIStyle(_labelStyle) { fontSize = 24, fontStyle = FontStyle.Bold, wordWrap = false };
+            // v0.13.1: Cooking Simulator style (gold buttons, dark panel, the game's font once it's known).
+            CsmpSkin.Ensure();
+            _windowStyle = CsmpSkin.Window;
+            _labelStyle = CsmpSkin.Label;
+            _fieldStyle = CsmpSkin.Field;
+            _buttonStyle = CsmpSkin.Button;
+            _idStyle = CsmpSkin.Big;
+            _titleStyle = CsmpSkin.Title;
+            _tabStyle = CsmpSkin.Tab;
         }
     }
 }
