@@ -12,7 +12,7 @@ namespace CookingSimMP
     // after serving (GUIFinalWindow), the dish analyzer (GUIDishAnalyzer) and the kitchen computer (ScreenGUI, which
     // uses PauseTimeScale). In a session the host's stop froze everyone ("paused by host"), so while connected and in
     // the kitchen those screens leave the clock running, the same way TimerSync does for the timer dial.
-    // The pause menu is unchanged: it still pauses everyone.
+    // The pause menu is unchanged: it still pauses everyone. v0.14.3: photo mode (PhotoModeCamera) too.
     internal sealed class KeepRunning
     {
         internal static KeepRunning Instance;
@@ -42,6 +42,9 @@ namespace CookingSimMP
             Patch(typeof(GUIFinalWindow), nameof(GUIFinalWindow.OK), nameof(ClosePrefix), nameof(ClosePostfix), Type.EmptyTypes);
             Patch(typeof(GUIDishAnalyzer), nameof(GUIDishAnalyzer.OpenWindow), nameof(OpenPrefix), nameof(OpenPostfix), new[] { typeof(Recipe) });
             Patch(typeof(GUIDishAnalyzer), nameof(GUIDishAnalyzer.CloseWindow), nameof(ClosePrefix), nameof(ClosePostfix), Type.EmptyTypes);
+            // v0.14.3: the photo camera (photo mode) pauses the game for its user too.
+            Patch(typeof(PhotoModeCamera), "TurnOn", nameof(OpenPrefix), nameof(OpenPostfix), Type.EmptyTypes);
+            Patch(typeof(PhotoModeCamera), "TurnOff", nameof(ClosePrefix), nameof(ClosePostfix), Type.EmptyTypes);
             Patch(typeof(GameManager), nameof(GameManager.PauseTime), nameof(PauseTimePrefix), null, Type.EmptyTypes);
             Patch(typeof(GameManager), nameof(GameManager.UnpauseTime), nameof(UnpauseTimePrefix), null, Type.EmptyTypes);
             Patch(typeof(GameManager), nameof(GameManager.PauseTimeScale), nameof(PauseTimeScalePrefix), null, Type.EmptyTypes);
@@ -87,7 +90,7 @@ namespace CookingSimMP
             if (_inWindowOpen == 0 || !ShouldKeepRunning)
                 return true;
             _skippedPauses++;
-            Instance._log.LogInfo("[KeepRunning] A score or analyzer window opened; the clock keeps running for everyone.");
+            Instance._log.LogInfo("[KeepRunning] A score window, the dish analyzer or photo mode opened; the game keeps running for everyone.");
             return false;
         }
 

@@ -71,6 +71,18 @@ namespace CookingSimMP
         DecorationState = 59,  // Host -> client: the decoration installed in each slot (walls, floor, ceiling, beams, event) (v0.13).
         ItemLate = 60,         // Host -> client: an item that turned up after the item table (the Halloween cauldron), with its new ID (v0.13.3).
         CauldronInsert = 61,   // Host -> client: "My cauldron swallowed this item"; the client's cauldron swallows its copy (v0.13.3).
+        PizzaItemState = 62,   // Either way: a dough ball or pizza made here (new), or a pizza after decorating, as the game's save of it (v0.14).
+        PizzaPlace = 63,       // Either way: "This dough or pizza is now on this peel, oven spot, decoration spot, plate, table, in my hand or loose."
+        PizzaHeat = 64,        // Host -> client: how baked this pizza is.
+        BemarContents = 65,    // Either way: "This bemar (ingredient tray) now holds this much of this."
+        PizzaOven = 66,        // Host -> client: the pizza oven's fuel.
+        PizzaOrders = 67,      // Host -> client: every open pizza order with its time, the order history and prestige.
+        PizzaRequest = 68,     // Client -> host: "I rang the bell / rerolled this order / served this order / added firewood."
+        PizzaClock = 69,       // Host -> client: the pizza day's time and phase.
+        LoosePart = 70,        // Either way: "I poured a portion of flour (a loose product) from a bag; throw the same one" (v0.14.1).
+        MoverMove = 71,        // Either way: "This sliding drawer (the GN container drawer) moves to this position" (v0.14.1).
+        DoughMachine = 72,     // Either way: "I started the dough mixer / its cleaning" (v0.14.2).
+        DrawerPreset = 73,     // Either way: "I switched the GN drawer to this preset (C/Z)" (v0.14.2).
     }
 
 
@@ -335,6 +347,13 @@ namespace CookingSimMP
                 case MessageType.RepairStart:
                 case MessageType.RepairStop:
                 case MessageType.PropBroken:
+                case MessageType.PizzaItemState:
+                case MessageType.PizzaPlace:
+                case MessageType.BemarContents:
+                case MessageType.LoosePart:
+                case MessageType.MoverMove:
+                case MessageType.DoughMachine:
+                case MessageType.DrawerPreset:
                     return true;
                 default:
                     return false;

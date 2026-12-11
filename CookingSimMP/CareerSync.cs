@@ -76,6 +76,7 @@ namespace CookingSimMP
             _session.WorldReset += Reset;
 
             Patch(typeof(StandardDayFlowManager), nameof(StandardDayFlowManager.EndDay), nameof(EndDayPrefix));
+            Patch(typeof(Pizza.PizzaDayFlowManager), nameof(Pizza.PizzaDayFlowManager.EndDay), nameof(EndDayPrefix));   // v0.14
             Patch(typeof(OncePerDayPerk), "PerkUsed", null, nameof(OncePerkUsedPostfix));
             Patch(typeof(MultiplePerDayPerk), nameof(MultiplePerDayPerk.Use), null, nameof(MultiplePerkUsePostfix));
             Patch(typeof(RerollPerk), nameof(RerollPerk.Execute), nameof(RecipePerkPrefix));

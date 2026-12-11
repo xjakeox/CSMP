@@ -357,8 +357,15 @@ namespace CookingSimMP
                     g.Body.Sleep();
                 }
                 g.Snaps++;
+                // v0.14.4: it usually falls because its collisions are still off here (left that way by following the
+                // other player, or by their copy's placement). Turn them back on before trying again.
+                string why = FallDetails(g);
+                bool fixedCollisions = TurnCollisionsOn(g.Movable, g.Body);
                 string name = _netIdOf.TryGetValue(g.Movable, out int netId) ? Describe(netId, g.Movable) : g.Movable.gameObject.name;
-                if (g.Snaps >= MaxSnaps)
+                _log.LogInfo($"{name} fell through: {why}");
+                if (fixedCollisions)
+                    _log.LogInfo($"{name} had its collisions off here; turned them back on.");
+                if (g.Snaps >= MaxSnaps && !fixedCollisions)
                 {
                     if (g.Body != null)
                         g.Body.isKinematic = true;
@@ -370,6 +377,61 @@ namespace CookingSimMP
                     _log.LogInfo($"{name} fell through where the other player put it; put it back.");
                 }
             }
+        }
+
+        // v0.14.5 diagnostics: why something fell through where the other player put it.
+        private static string FallDetails(RestGuard g)
+        {
+            try
+            {
+                var sb = new System.Text.StringBuilder();
+                sb.Append($"dropped {g.MainPose.position.y - g.Main.position.y:0.00} m");
+                if (g.Body != null)
+                    sb.Append($", kinematic {g.Body.isKinematic}, collisions {g.Body.detectCollisions}, gravity {g.Body.useGravity}");
+                if (g.Movable.PhysicsController != null && g.Movable.PhysicsController.colliders != null)
+                {
+                    sb.Append(", colliders [");
+                    foreach (Collider c in g.Movable.PhysicsController.colliders)
+                    {
+                        if (c == null)
+                            continue;
+                        sb.Append($"{c.GetType().Name} {(c.enabled ? "on" : "off")}{(c.isTrigger ? " trigger" : string.Empty)} layer {LayerMask.LayerToName(c.gameObject.layer)}; ");
+                    }
+                    sb.Append("]");
+                }
+                sb.Append($", owner {(g.Movable.OwnerSpawnPoint != null ? g.Movable.OwnerSpawnPoint.GetType().Name : "none")}");
+                if (Physics.Raycast(g.MainPose.position + Vector3.up * 0.05f, Vector3.down, out RaycastHit hit, 1f, ~0, QueryTriggerInteraction.Ignore))
+                    sb.Append($", below: '{hit.collider.name}' layer {LayerMask.LayerToName(hit.collider.gameObject.layer)} {hit.distance - 0.05f:0.00} m down");
+                else
+                    sb.Append(", nothing solid below within 1 m");
+                return sb.ToString();
+            }
+            catch (Exception e)
+            {
+                return "details unreadable (" + e.Message + ")";
+            }
+        }
+
+        private static bool TurnCollisionsOn(IMovable movable, Rigidbody body)
+        {
+            bool changed = false;
+            if (body != null && !body.detectCollisions && !IsFrozen(body))
+            {
+                body.detectCollisions = true;
+                changed = true;
+            }
+            if (movable.PhysicsController != null && movable.PhysicsController.colliders != null)
+            {
+                foreach (Collider c in movable.PhysicsController.colliders)
+                {
+                    if (c != null && !c.enabled && !c.isTrigger)
+                    {
+                        c.enabled = true;
+                        changed = true;
+                    }
+                }
+            }
+            return changed;
         }
 
         private bool IsMovedByAnyone(IMovable movable)

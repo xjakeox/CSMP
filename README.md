@@ -20,6 +20,18 @@ CSMP is a [BepInEx 5](https://github.com/BepInEx/BepInEx) plugin. Players connec
 
 Everything is host-authoritative: the host's game is the source of truth, and clients copy it.
 
+## Tested game modes
+
+CSMP has been tested with two players in these modes:
+
+| Mode | What was tested |
+|---|---|
+| **Career** | The host's career save: orders, shared money, the day clock, end of day, perks and bankruptcy. Progress is saved on the host. |
+| **Regular kitchen (Sandbox)** | Free play in the base kitchen: items, cooking, cutting, pans and pots, cleaning, appliances and kitchen decorations. |
+| **Pizza (Pizza DLC)** | The pizza kitchen: the dough machine, splitting and rolling dough, sauce and toppings, the GN drawer, the cutting machine and grater, the peel, the wood oven, bemars and pizza orders. |
+
+Other modes and DLCs (for example BBQ, Baking, Sushi, Shelter, Cooking School and the challenges) haven't been tested. They may partly work, because the shared items, cooking and kitchen sync are the same, but expect things to break. Bug reports with both players' `BepInEx\LogOutput.log` are welcome.
+
 ## Requirements
 
 - **Cooking Simulator**, on Steam. Every player needs their own copy, plus any DLC the host's kitchen needs. Otherwise the join is refused with the reason.

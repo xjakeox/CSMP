@@ -136,6 +136,7 @@ namespace CookingSimMP
             PatchLifecycle();
             PatchEggs();
             PatchCauldron();
+            PatchPizza();
             _session.AllPeersLeft += Reset;
             _session.PeerLeft += OnPeerLeft;
             _session.Stopped += Reset;
@@ -184,6 +185,7 @@ namespace CookingSimMP
             }
 
             UpdateLocalTracks(deltaTime);
+            TickPizza(deltaTime);   // v0.14: before the lifecycle scan, so used-up dough and pizzas are reported.
             TickLifecycle(deltaTime);
             TickLate(deltaTime);
             SendPendingSeats(deltaTime);
@@ -433,6 +435,7 @@ namespace CookingSimMP
             _unknownInHand = null;
             ResetLifecycle();
             ResetLate();
+            ResetPizza();
         }
 
         // Food bought onto a container: when to send where it settled in it (it's created just above and drops in).
@@ -631,9 +634,18 @@ namespace CookingSimMP
 
             if (!unregister)
             {
+                // v0.14.5: still frozen here from following the other player (a freeze that was never undone).
+                // The hand can't move a frozen body, so it stayed in mid-air on this screen.
+                Rigidbody pickedBody = MainBodyOf(movable);
+                if (pickedBody != null && _frozen.TryGetValue(pickedBody, out FrozenBody stale) && !_remoteHeld.ContainsKey(netId))
+                {
+                    _frozen.Remove(pickedBody);
+                    pickedBody.detectCollisions = true;
+                    _log.LogWarning($"{Describe(netId, movable)} was still frozen from following the other player when picked up here; freed it.");
+                }
                 LocalTrack track = TakeAuthority(netId, movable);
                 track.InHand = true;
-                _log.LogInfo($"Picked up {Describe(netId, movable)}.");
+                _log.LogInfo($"Picked up {Describe(netId, movable)} (kinematic {pickedBody != null && pickedBody.isKinematic}, collisions {pickedBody == null || pickedBody.detectCollisions}).");
             }
             else if (_localTracks.TryGetValue(netId, out LocalTrack track))
             {
@@ -875,6 +887,10 @@ namespace CookingSimMP
                 return;
             if (_localTracks.TryGetValue(netId, out LocalTrack track) && track.InHand)
                 YieldToHost(netId, m);
+            // v0.14.1: someone else holds it; stop sending it and follow them.
+            _localTracks.Remove(netId);
+            if (!_remoteHeld.ContainsKey(netId))
+                OnRemoteHoldStart(netId, -1);
         }
 
         // True when the item sits in a pan or tray this player is carrying or has just moved. The container's
@@ -1205,6 +1221,7 @@ namespace CookingSimMP
                         break;
                     }
                     _holderName[netId] = holder;
+                    NoteRemoteTouch(netId);
                     OnRemoteHoldStart(netId, peerId);
                     if (_session.IsHost)
                     {
@@ -1228,6 +1245,8 @@ namespace CookingSimMP
                         if (TryGetItem(netId, out _) && !(_remoteHeld.ContainsKey(netId) && _heldBy.TryGetValue(netId, out int holder) && holder == peerId))
                             _session.CancelRelay();
                     }
+                    if (reader.AvailableBytes >= 4)
+                        NoteRemoteTouch(reader.PeekInt());
                     OnRemotePose(reader, end: type == MessageType.HoldEnd);
                     break;
                 }
@@ -1254,6 +1273,21 @@ namespace CookingSimMP
                     break;
                 case MessageType.CauldronInsert:
                     OnCauldronInsert(reader);
+                    break;
+                case MessageType.PizzaItemState:
+                    OnPizzaItemState(reader);
+                    break;
+                case MessageType.PizzaPlace:
+                    OnPizzaPlace(reader);
+                    break;
+                case MessageType.PizzaHeat:
+                    OnPizzaHeat(reader);
+                    break;
+                case MessageType.BemarContents:
+                    OnBemarContents(reader);
+                    break;
+                case MessageType.LoosePart:
+                    OnLoosePart(reader);
                     break;
                 default:
                     // Every other known message type belongs to one of the other syncs.
@@ -1446,7 +1480,13 @@ namespace CookingSimMP
             if (_remoteHeld.ContainsKey(netId))
                 return;
             // Both grabbed it at nearly the same moment and the other player's grab got here after ours.
-            if (_localTracks.TryGetValue(netId, out LocalTrack mine) && mine.InHand)
+            _localTracks.TryGetValue(netId, out LocalTrack mine);
+            // v0.14.2: a client that is still sending an item it let go of (or that the game moved here) keeps
+            // sending it too. Both copies yielding to each other's start left the item frozen, each following the
+            // other. The host decides: it yields to our start, or answers with HoldDenied if it really holds it.
+            if (mine != null && mine.Sending && !mine.InHand && !_session.IsHost)
+                return;
+            if (mine != null && mine.InHand)
             {
                 if (_session.IsHost)
                 {
@@ -1455,7 +1495,11 @@ namespace CookingSimMP
                     _session.SendTo(peerId, DeliveryMethod.ReliableOrdered);
                     return;
                 }
-                YieldToHost(netId, m);
+                // v0.14.1: keep it. That HoldStart may only mean the host's copy was still settling (not in its
+                // hand); then the host yields when our grab reaches it. If the host (or another client) really holds
+                // it, the host answers our grab with HoldDenied, and OnHoldDenied lets go and follows. Yielding here
+                // left both copies following each other, frozen ("grabbed that first" on split pizza dough).
+                return;
             }
             // They're in charge of it now.
             _localTracks.Remove(netId);

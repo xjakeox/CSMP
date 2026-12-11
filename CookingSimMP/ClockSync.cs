@@ -237,7 +237,10 @@ namespace CookingSimMP
                     break;
                 case MessageType.SkipRequest:
                     string name = reader.GetString(64);
-                    PauseSync.Instance?.Notify($"{name} is asking to skip ahead (use the TV)");
+                    // v0.14: the Pizza DLC has no TV skip; the host moves the day on from its own phone/sign.
+                    PauseSync.Instance?.Notify(ItemSync.PizzaMode
+                        ? $"{name} is asking to move on to the next part of the day"
+                        : $"{name} is asking to skip ahead (use the TV)");
                     if (_session.IsHost)
                     {
                         _session.BeginMessage(MessageType.SkipRequest).Put(name);

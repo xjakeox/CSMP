@@ -11,7 +11,7 @@ namespace CookingSimMP
     {
         public const string PluginGuid = "cookingsimmp";
         public const string PluginName = "CookingSimMP";
-        public const string PluginVersion = "0.13.5";
+        public const string PluginVersion = "0.14.6";
 
         private ConfigEntry<string> _hostAddress;
         private ConfigEntry<int> _port;
@@ -44,6 +44,7 @@ namespace CookingSimMP
         private SteamInvites _steamInvites;
         private CsmpMenu _csmpMenu;
         private DecorationSync _decorationSync;
+        private PizzaGameSync _pizzaGameSync;
         private int _marker;
 
         private void Awake()
@@ -90,6 +91,7 @@ namespace CookingSimMP
             _steamInvites = new SteamInvites(_session, Logger, _connection, _hostSteamId);
             _csmpMenu = new CsmpMenu(_session, Logger, _gameStyleButtons);
             _decorationSync = new DecorationSync(_session, Logger);
+            _pizzaGameSync = new PizzaGameSync(_session, Logger);
             Logger.LogInfo($"{PluginName} {PluginVersion} loaded (process {NetSession.ProcessId}). " +
                            $"CSMP button at the top of the main menu (Host, Join) and the pause menu (host this kitchen; a client presses Esc). " +
                            $"Shortcuts: F10 = host through Steam or Direct IP (from inside a kitchen), F11 = join from the main menu (Steam ID or address), F12 = disconnect, F9 (client) = cooking sync test, F8 = log marker.");
@@ -135,6 +137,7 @@ namespace CookingSimMP
             Run("Clock", _clockSync.Tick, dt);
             Run("Career", _careerSync.Tick, dt);
             Run("Decorations", _decorationSync.Tick, dt);
+            Run("Pizza", _pizzaGameSync.Tick, dt);
         }
 
         // v0.11: one sync failing mustn't stop the rest for the frame, and the error has to reach LogOutput.log
